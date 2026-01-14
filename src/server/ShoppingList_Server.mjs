@@ -18,11 +18,13 @@ const pool = new Pool({
   port: process.env.POSTGRES_PORT,
 });
 
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-  })
-);
+// app.use(
+//   cors({
+//     origin: "http://localhost:5173",
+//   })
+// );
+
+  app.use(cors()); // equivalent to Access-Control-Allow-Origin: * Development ONLY
 
 app.get("/", async (req, res) => {
   try {
@@ -93,7 +95,7 @@ app.get("/lists/:id", async (req, res) => {
       'first_name', u.first_name,
       'last_name', u.last_name,
       'email', u.email,
-      'shopping_lists', (
+      'shopping_list', (
         SELECT json_agg(
           json_build_object(
             'list_shop_id', sls.list_shop_id,
@@ -130,7 +132,7 @@ app.get("/lists/:id", async (req, res) => {
         JOIN shops s ON sls.shop_id = s.shop_id
         WHERE sls.user_id = u.user_id
       ),
-      'todo_lists', (
+      'todo_list', (
         SELECT json_agg(
           json_build_object(
             'list_id', tl.list_id,
