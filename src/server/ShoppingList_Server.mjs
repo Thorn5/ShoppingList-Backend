@@ -2,8 +2,11 @@
 
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import pkg from "pg";
 import { config } from "dotenv";
+import { createSessionMiddleware } from "../auth/sessionMiddleware.mjs";
+import authRoutes from "../auth/authRoutes.mjs";
 
 config();
 const { Pool } = pkg;
@@ -18,13 +21,22 @@ const pool = new Pool({
   port: process.env.POSTGRES_PORT,
 });
 
-// app.use(
-//   cors({
-//     origin: "http://localhost:5173",
-//   })
-// );
+// Store pool in app for later access in routes
+app.set('pool', pool);
 
-  app.use(cors()); // equivalent to Access-Control-Allow-Origin: * Development ONLY
+// Middleware
+app.use(cors({
+  origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+  credentials: true // Allow cookies to be sent
+}));
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+app.use(createSessionMiddleware(pool));
+
+// Authentication routes
+app.use('/auth', authRoutes);
 
 app.get("/", async (req, res) => {
   try {
@@ -88,6 +100,22 @@ app.get("/users", async (req, res) => {
 
 app.get("/lists/:id", async (req, res) => {
   try {
+    // Check if user is authenticated and only allow access to their own data
+    if (!req.session) {
+      return res.status(401).json({
+        error: 'Unauthorized',
+        message: 'Please login to access your lists'
+      });
+    }
+
+    // Optionally, verify that the requested ID matches the session user
+    if (req.session.userId !== parseInt(req.params.id)) {
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: 'You do not have permission to access this data'
+      });
+    }
+
     const client = await pool.connect();
     const jsonQuerySingleUser = `
 SELECT json_build_object(
