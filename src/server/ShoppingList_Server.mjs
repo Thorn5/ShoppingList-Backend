@@ -90,77 +90,90 @@ app.get("/lists/:id", async (req, res) => {
   try {
     const client = await pool.connect();
     const jsonQuerySingleUser = `
-    SELECT json_build_object(
-      'user_id', u.user_id,
-      'first_name', u.first_name,
-      'last_name', u.last_name,
-      'email', u.email,
-      'shopping_list', (
+SELECT json_build_object(
+    'user_id', u.user_id,
+    'first_name', u.first_name,
+    'last_name', u.last_name,
+    'email', u.email,
+    'shopping_list', (
         SELECT json_agg(
-          json_build_object(
-            'list_shop_id', sls.list_shop_id,
-            'shop_name', s.shop_name,
-            'website', s.website,
-            'aisles', (
-              SELECT json_agg(
-                json_build_object(
-                  'aisle_id', a.aisle_id,
-                  'name', a.name,
-                  'description', a.description,
-                  'products', (
+            json_build_object(
+                'list_shop_id', sls.list_shop_id,
+                'shop_name', s.shop_name,
+                'website', s.website,
+                'sort_order', sls.sort_order,
+                'aisles', (
                     SELECT json_agg(
-                      json_build_object(
-                        'product_id', p.product_id,
-                        'name', p.name,
-                        'notes', lap.notes,
-                        'quantity', lap.quantity
-                      )
+                        json_build_object(
+                            'aisle_id', a.aisle_id,
+                            'name', a.name,
+                            'description', a.description,
+                            'sort_order', lsa.sort_order,
+                            'products', (
+                                SELECT json_agg(
+                                    json_build_object(
+                                        'product_id', p.product_id,
+                                        'name', p.name,
+                                        'notes', lap.notes,
+                                        'quantity', lap.quantity,
+                                        'isChecked', lap.isChecked,
+                                        'sort_order', lap.sort_order
+                                    )
+                                    ORDER BY lap.sort_order ASC
+                                )
+                                FROM list_aisle_products lap
+                                JOIN products p ON lap.product_id = p.product_id
+                                WHERE lap.list_shop_id = lsa.list_shop_id
+                                  AND lap.aisle_id = lsa.aisle_id
+                            )
+                        )
+                        ORDER BY lsa.sort_order ASC
                     )
-                    FROM list_aisle_products lap
-                    JOIN products p ON lap.product_id = p.product_id
-                    WHERE lap.list_shop_id = lsa.list_shop_id AND lap.aisle_id = lsa.aisle_id
-                  )
+                    FROM list_shop_aisles lsa
+                    JOIN aisles a ON lsa.aisle_id = a.aisle_id
+                    WHERE lsa.list_shop_id = sls.list_shop_id
                 )
-              )
-              FROM list_shop_aisles lsa
-              JOIN aisles a ON lsa.aisle_id = a.aisle_id
-              WHERE lsa.list_shop_id = sls.list_shop_id
             )
-          )
+            ORDER BY sls.sort_order ASC
         )
         FROM shopping_list_shops sls
         JOIN shops s ON sls.shop_id = s.shop_id
         WHERE sls.user_id = u.user_id
-      ),
-      'todo_list', (
+    ),
+    'todo_list', (
         SELECT json_agg(
-          json_build_object(
-            'list_id', tl.list_id,
-            'name', tl.name,
-            'description', tl.description,
-            'entries', (
-              SELECT json_agg(
-                json_build_object(
-                  'entry_id', te.entry_id,
-                  'name', te.name,
-                  'description', te.description,
-                  'due_date', te.due_date
+            json_build_object(
+                'list_id', tl.list_id,
+                'name', tl.name,
+                'description', tl.description,
+                'sort_order', tl.sort_order,
+                'entries', (
+                    SELECT json_agg(
+                        json_build_object(
+                            'entry_id', te.entry_id,
+                            'name', te.name,
+                            'description', te.description,
+                            'due_date', te.due_date,
+                            'isChecked', te.isChecked,
+                            'sort_order', te.sort_order
+                        )
+                        ORDER BY te.sort_order ASC
+                    )
+                    FROM todo_entries te
+                    WHERE te.list_id = tl.list_id
                 )
-              )
-              FROM todo_entries te
-              WHERE te.list_id = tl.list_id
             )
-          )
+            ORDER BY tl.sort_order ASC
         )
         FROM todo_lists tl
         WHERE tl.user_id = u.user_id
-      )
-    ) AS user_data
-    FROM users u
+    )
+) AS user_data
+FROM users u
     WHERE u.user_id = $1;
     `;
-    // console.log(jsonQuerySingleUser);
     console.log(`JSON query run: ${new Date().toLocaleString()}`);
+    // console.log(jsonQuerySingleUser);
     const result = await client.query(jsonQuerySingleUser, [req.params.id]);
     if (result.rows.length === 0) {
       res.status(404).send("User not found");
